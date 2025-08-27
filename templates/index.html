@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network Traffic VAE Analysis Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body class="bg-gray-100 min-h-screen" x-data="dashboardApp()">
+    <!-- Header -->
+    <header class="bg-white shadow-lg">
+        <div class="container mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <i class="fas fa-network-wired text-3xl text-blue-600"></i>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-800">Network Traffic VAE Dashboard</h1>
+                        <p class="text-gray-600">AI-Powered Network Anomaly Detection</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button @click="initializeModel" 
+                            class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition-colors duration-200"
+                            :disabled="loading">
+                        <i class="fas fa-sync-alt mr-2" :class="{'fa-spin': loading}"></i>
+                        <span x-text="loading ? 'Loading...' : 'Initialize Model'"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Loading Overlay -->
+    <div x-show="loading" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-lg shadow-xl">
+            <div class="flex items-center space-x-4">
+                <i class="fas fa-cog fa-spin text-3xl text-blue-600"></i>
+                <div>
+                    <h3 class="text-lg font-semibold">Loading Model & Data</h3>
+                    <p class="text-gray-600">Please wait while we initialize the VAE model...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-6 py-8" x-show="initialized">
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Total Packets -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-blue-100 text-blue-600">
+                        <i class="fas fa-boxes text-xl"></i>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-sm font-medium text-gray-500">Total Packets</h3>
+                        <p class="text-2xl font-semibold text-gray-900" x-text="stats.basic_stats?.total_packets || '0'"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Anomalies Detected -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-red-100 text-red-600">
+                        <i class="fas fa-exclamation-triangle text-xl"></i>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-sm font-medium text-gray-500">Anomalies</h3>
+                        <p class="text-2xl font-semibold text-gray-900" x-text="stats.basic_stats?.total_anomalies || '0'"></p>
+                        <p class="text-sm text-gray-500" x-text="(stats.basic_stats?.anomaly_rate || 0) + '%'"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Average Packet Size -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-green-100 text-green-600">
+                        <i class="fas fa-chart-bar text-xl"></i>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-sm font-medium text-gray-500">Avg Packet Size</h3>
+                        <p class="text-2xl font-semibold text-gray-900" x-text="Math.round(stats.basic_stats?.avg_packet_size || 0) + ' bytes'"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Unique IPs -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center">
+                    <div class="p-3 rounded-full bg-purple-100 text-purple-600">
+                        <i class="fas fa-globe text-xl"></i>
+                    </div>
+                    <div class="ml-4">
+                        <h3 class="text-sm font-medium text-gray-500">Unique IPs</h3>
+                        <p class="text-2xl font-semibold text-gray-900" x-text="stats.basic_stats?.unique_ips || '0'"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Model Performance Stats -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8" x-show="stats.model_stats">
+            <h2 class="text-lg font-semibold text-gray-800 mb-4">
+                <i class="fas fa-brain mr-2"></i>Model Performance Statistics
+            </h2>
+            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">Mean Error</p>
+                    <p class="text-lg font-semibold" x-text="(stats.model_stats?.mean_error || 0).toFixed(6)"></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">Std Error</p>
+                    <p class="text-lg font-semibold" x-text="(stats.model_stats?.std_error || 0).toFixed(6)"></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">Min Error</p>
+                    <p class="text-lg font-semibold" x-text="(stats.model_stats?.min_error || 0).toFixed(6)"></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">Max Error</p>
+                    <p class="text-lg font-semibold" x-text="(stats.model_stats?.max_error || 0).toFixed(6)"></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">95% Threshold</p>
+                    <p class="text-lg font-semibold text-orange-600" x-text="(stats.model_stats?.threshold_95 || 0).toFixed(6)"></p>
+                </div>
+                <div class="text-center">
+                    <p class="text-sm text-gray-500">99% Threshold</p>
+                    <p class="text-lg font-semibold text-red-600" x-text="(stats.model_stats?.threshold_99 || 0).toFixed(6)"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Reconstruction Errors Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold text-gray-800">Reconstruction Errors Distribution</h2>
+                    <button @click="loadReconstructionChart" class="text-blue-600 hover:text-blue-800">
+                        <i class="fas fa-refresh"></i>
+                    </button>
+                </div>
+                <div id="reconstruction-chart" style="height: 400px;"></div>
+            </div>
+
+            <!-- Latent Space Chart -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold text-gray-800">Latent Space Visualization</h2>
+                    <button @click="loadLatentChart" class="text-blue-600 hover:text-blue-800">
+                        <i class="fas fa-refresh"></i>
+                    </button>
+                </div>
+                <div id="latent-chart" style="height: 400px;"></div>
+            </div>
+        </div>
+
+        <!-- Traffic Timeline Chart -->
+        <div class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-gray-800">Traffic Timeline Analysis</h2>
+                <button @click="loadTimelineChart" class="text-blue-600 hover:text-blue-800">
+                    <i class="fas fa-refresh"></i>
+                </button>
+            </div>
+            <div id="timeline-chart" style="height: 400px;"></div>
+        </div>
+
+        <!-- Sample Packets Section -->
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-semibold text-gray-800">
+                    <i class="fas fa-search mr-2"></i>Sample Packet Analysis
+                </h2>
+                <button @click="loadSamplePackets" 
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors duration-200">
+                    <i class="fas fa-refresh mr-2"></i>Refresh Samples
+                </button>
+            </div>
+
+            <div class="space-y-6" x-show="samplePackets.length > 0">
+                <template x-for="(packet, index) in samplePackets" :key="index">
+                    <div class="border rounded-lg p-6" :class="packet.is_anomaly ? 'border-red-200 bg-red-50' : 'border-green-200 bg-green-50'">
+                        <!-- Packet Header -->
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center space-x-4">
+                                <span class="font-semibold text-lg" x-text="'Packet #' + packet.index"></span>
+                                <span class="px-3 py-1 rounded-full text-sm font-medium" 
+                                      :class="packet.is_anomaly ? 'bg-red-200 text-red-800' : 'bg-green-200 text-green-800'"
+                                      x-text="packet.is_anomaly ? 'ANOMALY' : 'NORMAL'">
+                                </span>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-sm text-gray-600">Confidence Score</p>
+                                <p class="text-lg font-semibold" x-text="packet.confidence_score + '%'"></p>
+                            </div>
+                        </div>
+
+                        <!-- Packet Details Grid -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+                            <!-- Timing Info -->
+                            <div>
+                                <h4 class="font-medium text-gray-700 mb-2">Timing</h4>
+                                <div class="text-sm space-y-1">
+                                    <p><span class="text-gray-500">Time:</span> <span x-text="packet.packet_data.timing_details?.time_since_start_seconds || 'N/A'"></span>s</p>
+                                    <p><span class="text-gray-500">Packet #:</span> <span x-text="packet.packet_data.timing_details?.packet_number || 'N/A'"></span></p>
+                                </div>
+                            </div>
+
+                            <!-- Size Info -->
+                            <div>
+                                <h4 class="font-medium text-gray-700 mb-2">Size Details</h4>
+                                <div class="text-sm space-y-1">
+                                    <p><span class="text-gray-500">Total:</span> <span x-text="packet.packet_data.statistical_details?.total_packet_size || 'N/A'"></span> bytes</p>
+                                    <p><span class="text-gray-500">Payload:</span> <span x-text="packet.packet_data.statistical_details?.payload_size || 'N/A'"></span> bytes</p>
+                                </div>
+                            </div>
+
+                            <!-- Network Info -->
+                            <div>
+                                <h4 class="font-medium text-gray-700 mb-2">Network</h4>
+                                <div class="text-sm space-y-1">
+                                    <p><span class="text-gray-500">Src Port:</span> <span x-text="packet.packet_data.tcp_details?.src_port || 'N/A'"></span></p>
+                                    <p><span class="text-gray-500">Dst Port:</span> <span x-text="packet.packet_data.tcp_details?.dst_port || 'N/A'"></span></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Analysis Results -->
+                        <div class="bg-white rounded p-4 border-l-4" :class="packet.is_anomaly ? 'border-red-500' : 'border-green-500'">
+                            <h4 class="font-medium text-gray-700 mb-2">VAE Analysis Results</h4>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                                <div>
+                                    <p class="text-gray-500">Reconstruction Error</p>
+                                    <p class="font-mono font-semibold" x-text="packet.reconstruction_error"></p>
+                                </div>
+                                <div>
+                                    <p class="text-gray-500">Anomaly Threshold</p>
+                                    <p class="font-mono font-semibold" x-text="packet.anomaly_threshold"></p>
+                                </div>
+                                <div>
+                                    <p class="text-gray-500">Status</p>
+                                    <p class="font-semibold" :class="packet.is_anomaly ? 'text-red-600' : 'text-green-600'"
+                                       x-text="packet.reconstruction_error > packet.anomaly_threshold ? 'Above Threshold (Anomaly)' : 'Below Threshold (Normal)'"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div x-show="samplePackets.length === 0" class="text-center py-8 text-gray-500">
+                <i class="fas fa-inbox text-4xl mb-4"></i>
+                <p>No sample packets loaded yet. Click "Refresh Samples" to load packet data.</p>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function dashboardApp() {
+            return {
+                loading: false,
+                initialized: false,
+                stats: {},
+                samplePackets: [],
+
+                async initializeModel() {
+                    this.loading = true;
+                    try {
+                        const response = await fetch('/api/initialize');
+                        const result = await response.json();
+                        
+                        if (result.success) {
+                            this.initialized = true;
+                            await this.loadStats();
+                            await this.loadAllCharts();
+                            await this.loadSamplePackets();
+                        } else {
+                            alert('Failed to initialize model: ' + result.message);
+                        }
+                    } catch (error) {
+                        alert('Error initializing model: ' + error.message);
+                    }
+                    this.loading = false;
+                },
+
+                async loadStats() {
+                    try {
+                        const response = await fetch('/api/stats');
+                        this.stats = await response.json();
+                    } catch (error) {
+                        console.error('Error loading stats:', error);
+                    }
+                },
+
+                async loadSamplePackets() {
+                    try {
+                        const response = await fetch('/api/sample_packets');
+                        const result = await response.json();
+                        this.samplePackets = result.samples || [];
+                    } catch (error) {
+                        console.error('Error loading sample packets:', error);
+                    }
+                },
+
+                async loadReconstructionChart() {
+                    try {
+                        const response = await fetch('/api/charts/reconstruction_errors');
+                        const chartData = await response.json();
+                        Plotly.newPlot('reconstruction-chart', chartData.data, chartData.layout, {responsive: true});
+                    } catch (error) {
+                        console.error('Error loading reconstruction chart:', error);
+                    }
+                },
+
+                async loadLatentChart() {
+                    try {
+                        const response = await fetch('/api/charts/latent_space');
+                        const chartData = await response.json();
+                        Plotly.newPlot('latent-chart', chartData.data, chartData.layout, {responsive: true});
+                    } catch (error) {
+                        console.error('Error loading latent chart:', error);
+                    }
+                },
+
+                async loadTimelineChart() {
+                    try {
+                        const response = await fetch('/api/charts/traffic_timeline');
+                        const chartData = await response.json();
+                        Plotly.newPlot('timeline-chart', chartData.data, chartData.layout, {responsive: true});
+                    } catch (error) {
+                        console.error('Error loading timeline chart:', error);
+                    }
+                },
+
+                async loadAllCharts() {
+                    await Promise.all([
+                        this.loadReconstructionChart(),
+                        this.loadLatentChart(),
+                        this.loadTimelineChart()
+                    ]);
+                }
+            }
+        }
+    </script>
+</body>
+</html>

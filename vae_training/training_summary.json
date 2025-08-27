@@ -1,0 +1,30 @@
+{
+  "training_completed": true,
+  "timestamp": "2025-08-27T11:44:36.340012",
+  "model_info": {
+    "architecture": "Variational Autoencoder",
+    "input_dim": 43,
+    "hidden_dim": 128,
+    "latent_dim": 32,
+    "total_parameters": 100715
+  },
+  "training_results": {
+    "epochs_completed": 100,
+    "final_train_loss": 12.97493367275394,
+    "best_train_loss": 12.97493367275394
+  },
+  "files_generated": [
+    "final_network_vae.pth",
+    "best_network_vae.pth",
+    "training_curves.png",
+    "latent_space_analysis.png",
+    "reconstruction_errors.png",
+    "training_stats.json",
+    "training_summary.json"
+  ],
+  "usage_instructions": {
+    "load_model": "trainer = NetworkVAETrainer(training_dir='vae_training'); trainer.load_model('final_network_vae.pth')",
+    "detect_anomalies": "errors, anomalies = trainer.detect_anomalies(new_data)",
+    "dashboard": "python test_model.py to run web dashboard"
+  }
+}
